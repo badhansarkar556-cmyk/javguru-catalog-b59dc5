@@ -1,0 +1,18 @@
+{
+  "name": "javguru-reviewed-stremio",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Review-gated Stremio catalog prototype",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test",
+    "discover": "node scripts/discover.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "cheerio": "1.0.0"
+  }
+}

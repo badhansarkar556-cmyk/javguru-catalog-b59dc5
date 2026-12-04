@@ -1,0 +1,7 @@
+node_modules/
+research/
+.env
+*.pem
+
+__pycache__/
+*.pyc

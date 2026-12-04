@@ -1,0 +1,47 @@
+name: Update title-filtered catalog
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/catalog.yml'
+      - 'scripts/**'
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: catalog-update
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install dependencies
+        run: |
+          npm ci --no-audit --no-fund
+          pip install -r requirements-crawler.txt
+      - name: Restore page checkpoint
+        run: python3 scripts/state_coverage.py restore
+      - name: Collect a bounded proxy batch
+        run: python3 scripts/auto_catalog.py --once
+      - name: Save page checkpoint
+        run: python3 scripts/state_coverage.py save
+      - name: Publish catalog and checkpoint
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add reviewed.json catalog-coverage.json
+          if ! git diff --cached --quiet; then
+            git commit -m 'Update filtered catalog'
+            git push origin HEAD:main
+          fi
