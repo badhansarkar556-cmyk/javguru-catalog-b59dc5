@@ -1,5 +1,5 @@
 'use strict';
-// Explicit opt-in title-only catalog importer. Stops on rate limits and persists after every page.
+// Explicit opt-in catalog importer. Stops on rate limits and persists after every page.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {parse}=require('./discover');
 const root=path.join(__dirname,'..'), dest=path.join(root,'reviewed.json'), checkpoint=path.join(root,'research','import-checkpoint.json');
