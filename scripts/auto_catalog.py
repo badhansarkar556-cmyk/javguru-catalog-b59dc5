@@ -28,17 +28,17 @@ def missing_pages(cap=1):
  finally:con.close()
  return [p for p in range(1,MAX_PAGE+1) if p not in done][:cap]
 def save_verified(results):
- con=sqlite3.connect(DB);saved=0
+ con=sqlite3.connect(DB);saved=set()
  try:
   for proxy,status,page,content in results:
    if status!='ok':continue
    rows,rejected,total=extract(content,page)
    if not total:continue
    con.executemany('INSERT INTO candidates(url,name,page,poster) VALUES(?,?,?,?) ON CONFLICT(url) DO UPDATE SET name=excluded.name,poster=COALESCE(excluded.poster,candidates.poster)',rows)
-   con.execute('INSERT OR REPLACE INTO pages VALUES(?,?,?)',(page,len(rows),rejected));con.execute('INSERT OR IGNORE INTO cover_pages(page) VALUES(?)',(page,));saved+=1
+   con.execute('INSERT OR REPLACE INTO pages VALUES(?,?,?)',(page,len(rows),rejected));con.execute('INSERT OR IGNORE INTO cover_pages(page) VALUES(?)',(page,));saved.add(page)
   con.commit()
  finally:con.close()
- return saved
+ return len(saved)
 def get_candidates(cap):
  raw=[];s=requests.Session()
  for url in FEEDS:
@@ -60,7 +60,8 @@ def get_candidates(cap):
 def validate(item):
  proxy,page=item;s=requests.Session();s.trust_env=False
  try:
-  with s.get(f'https://jav.guru/page/{page}/',proxies={'https':'http://'+proxy},headers={'User-Agent':'Mozilla/5.0'},timeout=(5,8),verify=True,stream=True,allow_redirects=False) as r:
+  url='https://jav.guru/' if page==1 else f'https://jav.guru/page/{page}/'
+  with s.get(url,proxies={'https':'http://'+proxy},headers={'User-Agent':'Mozilla/5.0'},timeout=(5,8),verify=True,stream=True,allow_redirects=False) as r:
    if r.status_code!=200:return (proxy,str(r.status_code),page,b'')
    content=bytearray()
    for chunk in r.iter_content(65536):
@@ -92,10 +93,12 @@ def main():
  parser=argparse.ArgumentParser();parser.add_argument('--deploy',action='store_true');parser.add_argument('--once',action='store_true');parser.add_argument('--pool-test-count',type=int,default=100);args=parser.parse_args()
  cap=max(1,min(150,args.pool_test_count));os.makedirs(os.path.dirname(POOL),exist_ok=True);initialize_db()
  while True:
-  pages=missing_pages(cap)
-  if not pages:log('All known listing pages collected');sync(args.deploy);return
-  page=pages[0]
-  log('Checking proxy pool; next page',page,'of',MAX_PAGE)
+  missing=missing_pages(cap)
+  # Refresh the newest listings every round, even after historical coverage is complete.
+  # Two independent proxies per recent page reduce the effect of a single dead proxy.
+  pages=[p for p in range(1,11) for _ in range(2)]+missing
+  page=missing[0] if missing else None
+  log('Checking proxy pool; refreshing recent pages 1-10; next older page',page,'of',MAX_PAGE)
   proxies=get_candidates(cap)
   with concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:results=list(ex.map(validate,list(zip(proxies,pages))))
   good=[p for p,status,_,_ in results if status=='ok'];counts={status:sum(1 for _,s,_,_ in results if s==status) for _,status,_,_ in results}

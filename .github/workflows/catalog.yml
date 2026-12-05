@@ -6,7 +6,7 @@ on:
       - '.github/workflows/catalog.yml'
       - 'scripts/**'
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '*/5 * * * *'
   workflow_dispatch:
 permissions:
   contents: write
