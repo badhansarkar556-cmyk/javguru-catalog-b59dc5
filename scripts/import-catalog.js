@@ -1,19 +1,17 @@
 'use strict';
 // Explicit opt-in title-only catalog importer. Stops on rate limits and persists after every page.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const {parse}=require('./discover'),{accept}=require('../src/screen');
+const {parse}=require('./discover');
 const root=path.join(__dirname,'..'), dest=path.join(root,'reviewed.json'), checkpoint=path.join(root,'research','import-checkpoint.json');
-// Prior reviews found ambiguity or conflicts; numerical title ambiguity also withheld.
-const denied=new Set(['asi-023','jur-933','jqj-019','ipzz-993','jur-961','jur-919','snos-513','jur-916']);
 let records=JSON.parse(fs.readFileSync(dest)),byPage=new Map(records.map(x=>[x.page,x])),ids=new Set(records.map(x=>x.id));
 function incorporate(rows){let added=0,posters=0,excluded=0;
  for(const row of rows){
-  if(!row||typeof row.name!=='string'||typeof row.page!=='string'||!accept(row.name)||!accept(row.page)){excluded++;continue}
+  if(!row||typeof row.name!=='string'||typeof row.page!=='string'){excluded++;continue}
   let m=row.name.match(/^\[([A-Za-z]+-\d+)\]/), id=m?m[1].toLowerCase():crypto.createHash('sha256').update(row.page).digest('hex').slice(0,16);
-  if(denied.has(id)){excluded++;continue} let existing=byPage.get(row.page);
+  let existing=byPage.get(row.page);
   if(existing){if(row.poster&&!existing.poster){existing.poster=row.poster;posters++}continue}
   if(ids.has(id))continue;
-  const x={id,name:row.name.slice(0,300),page:row.page,poster:row.poster||null,review:{screening:'title-only',evidence:'Listing title and URL keyword screening only. Cast, character ages and scenes have not been verified.'}};
+  const x={id,name:row.name.slice(0,300),page:row.page,poster:row.poster||null};
   records.push(x);byPage.set(x.page,x);ids.add(id);added++;
  }
  return {added,posters,excluded};

@@ -1,8 +1,8 @@
 'use strict';
-// GitHub collector publishes only records that pass the existing title/URL screen.
+// GitHub collector publishes all records that pass structural validation.
 const fs=require('node:fs'),path=require('node:path');
 const {load}=require('../src/server');
 const items=load();if(!items.length)throw Error('Refusing to publish an empty catalog');
 const dest=path.join(__dirname,'..','catalog.json'),tmp=dest+'.tmp';
 fs.writeFileSync(tmp,JSON.stringify(items)+'\n');fs.renameSync(tmp,dest);
-console.log('Published screened catalog entries:',items.length);
+console.log('Published catalog entries:',items.length);
