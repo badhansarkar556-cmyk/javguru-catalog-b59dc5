@@ -2,7 +2,6 @@
 import re
 from urllib.parse import urlparse
 from bs4 import BeautifulSoup
-blocked=re.compile(r'(\bchild(?:ren|s)?\b|minor|underage|teen|school|student|classmate|classroom|pupil|juvenile|adolescent|\bkids?\b|loli|shota|幼|少女|少年|学生|学校|学園|高校|中学|小学校|未成年|児童|校生|교복|학생|고등학생|소녀)',re.I)
 
 def extract(data,page):
  soup=BeautifulSoup(bytes(data),'html.parser');els=soup.select('.inside-article .imgg a[href]');entries=[];reject=0
