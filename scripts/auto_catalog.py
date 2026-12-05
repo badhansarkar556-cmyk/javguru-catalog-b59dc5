@@ -4,9 +4,10 @@ import argparse, concurrent.futures, ipaddress, os, random, re, sqlite3, subproc
 from urllib.parse import urlparse
 import requests
 from extract_listing import extract
+import proxy_pool
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RESEARCH=os.path.join(ROOT,'research'); DB=os.path.join(RESEARCH,'quarantine.sqlite3')
-POOL=os.path.join(RESEARCH,'proxycheck','verified.txt'); MAX_PAGE=5816
+POOL=os.path.join(RESEARCH,'proxycheck','verified.txt'); STATE=os.path.join(RESEARCH,'proxycheck','pool-state.json'); MAX_PAGE=5816
 FEEDS=['https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/http/data.txt','https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt','https://raw.githubusercontent.com/databay-labs/free-proxy-list/master/http.txt','https://raw.githubusercontent.com/proxy4parsing/proxy-list/main/http.txt']
 def log(*x):print(time.strftime('%Y-%m-%d %H:%M:%S'),*x,flush=True)
 def initialize_db():
@@ -52,7 +53,7 @@ def round_robin_unique(groups,cap):
    if len(out)>=cap:break
   groups=active
  return out
-def get_candidates(cap):
+def get_candidates(cap,state=None):
  groups=[];s=requests.Session()
  try:
   for url in FEEDS:
@@ -75,7 +76,9 @@ def get_candidates(cap):
    if raw:groups.append(raw)
  finally:s.close()
  log('Available proxy feeds:',len(groups),'of',len(FEEDS))
- return round_robin_unique(groups,cap)
+ state=state or {};now=int(time.time());prior=proxy_pool.select_prior(state,cap//3,now)
+ fresh=round_robin_unique(groups,max(cap*3,cap));fresh=[p for p in fresh if state.get(p,{}).get('cool',0)<=now]
+ result=list(dict.fromkeys(prior+fresh))[:cap];log('Recently successful proxies selected:',sum(p in prior for p in result));return result
 def validate(item):
  proxy,page=item;s=requests.Session();s.trust_env=False
  try:
@@ -126,9 +129,10 @@ def main():
   pages=[p for p in range(1,11) for _ in range(2)]+missing
   page=missing[0] if missing else None
   log('Checking proxy pool; refreshing recent pages 1-10; next older page',page,'of',MAX_PAGE)
-  proxies=get_candidates(cap)
+  state=proxy_pool.load(STATE);proxies=get_candidates(cap,state)
   with concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:results=list(ex.map(validate,list(zip(proxies,pages))))
   good=[p for p,status,_,_ in results if status=='ok'];counts={status:sum(1 for _,s,_,_ in results if s==status) for _,status,_,_ in results}
+  proxy_pool.update(state,results);proxy_pool.save(STATE,state)
   if good:log('Verified pages saved directly:',save_verified(results))
   with open(POOL,'w') as f:f.write('\n'.join(good[:7])+'\n' if good else '')
   log('Proxy validation',counts,'usable',min(len(good),7))

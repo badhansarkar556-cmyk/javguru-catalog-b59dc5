@@ -9,3 +9,7 @@ The workflow writes `catalog.json` as a compact, pre-screened feed after applyin
 ## Resilience
 
 The proxy pool draws from four public feeds with balanced sampling. Workers retire on TLS errors, 403, 429, or network faults; any already collected pages are still imported if a later worker fails or times out. The workflow retries dependency installation and git push up to three times, and stops rather than silently committing an incomplete checkpoint if tests or import fail. An empty pool logs a warning; later scheduled runs retry. These measures do not guarantee proxy availability, GitHub scheduler timing, site uptime, or successful completion.
+
+## Verified proxy health cache
+
+Inspired by the Vidy pool notes, recent JAV.Guru-specific proxy validation outcomes are retained for up to six hours in GitHub Actions cache, not in the public catalog. Recently successful nodes are prioritized but TLS and the target listing are revalidated in each run. Transient failures use short escalating cooldowns; 403/429 responses use longer cooldowns. No cookies, credentials, signed streams, or content data are stored in this cache. Public proxies remain unreliable and no completion or success guarantee is made.
