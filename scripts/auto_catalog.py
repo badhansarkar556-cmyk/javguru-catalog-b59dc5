@@ -7,7 +7,7 @@ from extract_listing import extract
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RESEARCH=os.path.join(ROOT,'research'); DB=os.path.join(RESEARCH,'quarantine.sqlite3')
 POOL=os.path.join(RESEARCH,'proxycheck','verified.txt'); MAX_PAGE=5816
-FEEDS=['https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/http/data.txt','https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt']
+FEEDS=['https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/http/data.txt','https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt','https://raw.githubusercontent.com/databay-labs/free-proxy-list/master/http.txt','https://raw.githubusercontent.com/proxy4parsing/proxy-list/main/http.txt']
 def log(*x):print(time.strftime('%Y-%m-%d %H:%M:%S'),*x,flush=True)
 def initialize_db():
  os.makedirs(os.path.dirname(DB),exist_ok=True)
@@ -39,24 +39,43 @@ def save_verified(results):
   con.commit()
  finally:con.close()
  return len(saved)
+def round_robin_unique(groups,cap):
+ groups=[iter(group) for group in groups];out=[];seen=set()
+ while groups and len(out)<cap:
+  active=[]
+  for group in groups:
+   while True:
+    value=next(group,None)
+    if value is None:break
+    if value not in seen:
+     seen.add(value);out.append(value);active.append(group);break
+   if len(out)>=cap:break
+  groups=active
+ return out
 def get_candidates(cap):
- raw=[];s=requests.Session()
- for url in FEEDS:
-  try:
-   with s.get(url,timeout=(5,12),allow_redirects=False,stream=True) as r:
-    if r.status_code!=200:continue
-    content=bytearray()
-    for chunk in r.iter_content(65536):
-     content.extend(chunk)
-     if len(content)>2_000_000:raise ValueError('feed too large')
-    for line in content.decode('utf-8','replace').splitlines():
-     value=line.strip().removeprefix('http://');m=re.fullmatch(r'(\d+\.\d+\.\d+\.\d+):(\d{1,5})',value)
-     if m:
-      try:
-       if ipaddress.ip_address(m[1]).is_global and 0<int(m[2])<65536:raw.append(value)
-      except ValueError:pass
-  except (requests.RequestException,ValueError) as e:log('Feed unavailable:',type(e).__name__)
- raw=list(dict.fromkeys(raw));random.shuffle(raw);return raw[:cap]
+ groups=[];s=requests.Session()
+ try:
+  for url in FEEDS:
+   raw=[]
+   try:
+    with s.get(url,timeout=(5,12),allow_redirects=False,stream=True) as r:
+     if r.status_code!=200:continue
+     content=bytearray()
+     for chunk in r.iter_content(65536):
+      content.extend(chunk)
+      if len(content)>2_000_000:raise ValueError('feed too large')
+     for line in content.decode('utf-8','replace').splitlines():
+      value=line.strip().removeprefix('http://');m=re.fullmatch(r'(\d+\.\d+\.\d+\.\d+):(\d{1,5})',value)
+      if m:
+       try:
+        if ipaddress.ip_address(m[1]).is_global and 0<int(m[2])<65536:raw.append(value)
+       except ValueError:pass
+   except (requests.RequestException,ValueError) as e:log('Feed unavailable:',type(e).__name__)
+   raw=list(dict.fromkeys(raw));random.shuffle(raw)
+   if raw:groups.append(raw)
+ finally:s.close()
+ log('Available proxy feeds:',len(groups),'of',len(FEEDS))
+ return round_robin_unique(groups,cap)
 def validate(item):
  proxy,page=item;s=requests.Session();s.trust_env=False
  try:
@@ -89,6 +108,14 @@ def sync(deploy):
  for k in ('HTTP_PROXY','HTTPS_PROXY','ALL_PROXY','http_proxy','https_proxy','all_proxy'):env.pop(k,None)
  env['GIT_SSH_COMMAND']=f'ssh -i {key} -o IdentitiesOnly=yes -o UserKnownHostsFile={known} -o StrictHostKeyChecking=yes'
  cmd(['git','push','beamup','master'],timeout=300,env=env);log('Catalog deployed')
+def collect_and_sync(deploy):
+ # Pages saved by validation or earlier workers must be imported even if a later worker fails.
+ env=os.environ.copy();env['CATALOG_PAGE_ATTEMPTS']='30'
+ try:
+  cmd([sys.executable,'scripts/crawl_proxy.py'],timeout=300,env=env)
+ except (RuntimeError,subprocess.TimeoutExpired) as e:
+  log('::warning::Proxy worker stopped; importing saved pages:',str(e))
+ sync(deploy)
 def main():
  parser=argparse.ArgumentParser();parser.add_argument('--deploy',action='store_true');parser.add_argument('--once',action='store_true');parser.add_argument('--pool-test-count',type=int,default=100);args=parser.parse_args()
  cap=max(1,min(150,args.pool_test_count));os.makedirs(os.path.dirname(POOL),exist_ok=True);initialize_db()
@@ -105,10 +132,8 @@ def main():
   if good:log('Verified pages saved directly:',save_verified(results))
   with open(POOL,'w') as f:f.write('\n'.join(good[:7])+'\n' if good else '')
   log('Proxy validation',counts,'usable',min(len(good),7))
-  if good:
-   try:
-    env=os.environ.copy();env['CATALOG_PAGE_ATTEMPTS']='30';cmd([sys.executable,'scripts/crawl_proxy.py'],timeout=600,env=env);sync(args.deploy)
-   except (RuntimeError,subprocess.TimeoutExpired) as e:log('Round stopped:',str(e));return
+  if good:collect_and_sync(args.deploy)
+  else:log('::warning::No usable proxy this round; previous checkpoint retained')
   if args.once:return
   # Free proxies are unstable, and site 429s should not cause continuous hammering.
   log('Cooling down 15 minutes before next round; progress saved')
