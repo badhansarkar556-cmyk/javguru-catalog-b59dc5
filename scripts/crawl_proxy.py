@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Bounded/resumable listing collection; all results remain unreviewed quarantine."""
+"""Bounded/resumable listing collection; raw captures are quarantined until imported."""
 import concurrent.futures, html, ipaddress, json, os, re, sqlite3, sys, threading, time
 from urllib.parse import urlparse
 import requests
-from extract_listing import extract, blocked
+from extract_listing import extract
 ROOT=os.path.abspath(os.path.join(os.path.dirname(__file__),'..'))
 DIR=os.path.join(ROOT,'research'); DB=os.path.join(DIR,'quarantine.sqlite3'); POOL=os.path.join(DIR,'proxycheck','verified.txt')
 MAX_PAGE=5816
@@ -19,12 +19,11 @@ if os.path.isfile(checkpoint):
   next_direct=int(json.load(open(checkpoint)).get('nextPage',1))
   con.executemany('INSERT OR IGNORE INTO cover_pages(page) VALUES(?)',[(x,) for x in range(1,min(next_direct,MAX_PAGE+1))])
  except (OSError,ValueError,TypeError):pass
-con.commit()
+ con.commit()
 seed=os.path.join(DIR,'crawl-progress.json')
 if os.path.exists(seed) and con.execute('SELECT COUNT(*) FROM pages').fetchone()[0]==0:
  data=json.load(open(seed));
- for x in data.get('candidates',[]):
-  if not blocked.search(x.get('name','')+' '+x.get('page','')):con.execute('INSERT OR IGNORE INTO candidates(url,name,page) VALUES(?,?,?)',(x['page'],x['name'],0))
+ for x in data.get('candidates',[]):con.execute('INSERT OR IGNORE INTO candidates(url,name,page) VALUES(?,?,?)',(x['page'],x['name'],0))
  for p in range(1,int(data.get('nextPage',1))):con.execute('INSERT OR IGNORE INTO pages VALUES(?,?,?)',(p,0,0))
  con.commit()
 proxies=[]

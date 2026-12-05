@@ -104,7 +104,7 @@ def sync(deploy):
  cmd(['git','add','--','reviewed.json']);r=subprocess.run(['git','diff','--cached','--quiet'],cwd=ROOT)
  if r.returncode==0:log('No catalog changes to deploy');return
  if r.returncode!=1:raise RuntimeError('Unable to inspect staged catalog')
- cmd(['git','commit','-m','Update title-filtered catalog'],timeout=60)
+ cmd(['git','commit','-m','Update catalog'],timeout=60)
  key=os.path.expanduser('~/.ssh/javguru_beamup_ed25519');known=os.path.expanduser('~/beamup-cli-work/known_hosts')
  if not os.path.isfile(key) or not os.path.isfile(known):raise RuntimeError('Deploy key or known-hosts file missing')
  env=os.environ.copy()
