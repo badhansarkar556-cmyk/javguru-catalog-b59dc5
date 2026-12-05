@@ -2,7 +2,6 @@
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path');
 const resolver=require('./resolver');
 const {makeProxy}=require('./hls-proxy');
-const {accept}=require('./screen');
 const dataPath=path.join(__dirname,'..','reviewed.json');
 let cacheFile=null,cacheKey='',cacheItems=null;
 function load(filename=dataPath){
@@ -13,13 +12,13 @@ function load(filename=dataPath){
 }
 function filterEntries(a){if(!Array.isArray(a))throw Error('Invalid catalog array');
  const seen=new Set();return a.filter(x=>{
-  try {const u=resolver.safeUrl(x.page,resolver.isSite);if(!/^[A-Za-z0-9_-]{1,80}$/.test(x.id)||seen.has(x.id)||typeof x.name!=='string'||!x.name.trim()||x.name.length>300||u.pathname==='/searcho/'||![x.name,x.page,x.description||''].every(accept)||!((x.review?.adultCastEvidenceReviewed===true&&x.review?.adultScenarioEvidenceReviewed===true)||x.review?.screening==='title-only')||typeof x.review?.evidence!=='string'||x.review.evidence.trim().length<20)return false;
+  try {const u=resolver.safeUrl(x.page,resolver.isSite);if(!/^[A-Za-z0-9_-]{1,80}$/.test(x.id)||seen.has(x.id)||typeof x.name!=='string'||!x.name.trim()||x.name.length>300||u.pathname==='/searcho/')return false;
    if(x.poster){const p=new URL(x.poster);if(p.protocol!=='https:'||p.username||p.password||p.port||!['cdn.javguru.cc','jav.guru'].includes(p.hostname))return false;}
    seen.add(x.id);return true;
   }catch{return false}
  });
 }
-const manifest={id:'org.example.javguru.reviewed.prototype',version:'0.6.0',name:'JAV.Guru filtered prototype',description:'Partial catalog; some entries are keyword-filtered only, not age or scene verified. Experimental streaming.',resources:['catalog','meta','stream'],types:['movie'],idPrefixes:['javguru:'],catalogs:[{type:'movie',id:'reviewed',name:'Filtered titles (partial)',extra:[{name:'skip',isRequired:false},{name:'search',isRequired:false}]}]};
+const manifest={id:'org.example.javguru.reviewed.prototype',version:'0.7.0',name:'JAV.Guru catalog prototype',description:'Unrestricted catalog; entries are added without content screening or review gating. Experimental streaming.',resources:['catalog','meta','stream'],types:['movie'],idPrefixes:['javguru:'],catalogs:[{type:'movie',id:'reviewed',name:'Catalog titles',extra:[{name:'skip',isRequired:false},{name:'search',isRequired:false}]}]};
 function titleOnly(name){return name.replace(/^\s*\[[A-Z]{1,16}-\d+\]\s*/i,'').replace(/^\s*[A-Z]{1,16}-\d+\s*[—–-]\s*/i,'').trim()||name;}
 function meta(x){return {id:'javguru:'+x.id,type:'movie',name:titleOnly(x.name),...(x.poster?{poster:x.poster}:{}),...(x.description?{description:x.description}:{})};}
 function send(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Access-Control-Allow-Origin':'*','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data));}
